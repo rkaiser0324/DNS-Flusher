@@ -1,20 +1,19 @@
-(function() {
-  if (!chrome.benchmarking) {
-    document.getElementById("settings-form").style.display = "none";
-    document.getElementById("benchmarking-notification").style.display = "block";
-  }
+(function () {
+    if (!chrome.benchmarking) {
+        document.getElementById("settings-form").style.display = "none";
+        document.getElementById("benchmarking-notification").style.display = "block";
+    }
 
-  const interval = document.getElementById("interval");
+    chrome.storage.sync.get(["auto_refresh_interval"], function (result) {
+        const el = document.getElementById("interval");
 
-  const options = {
-    interval: (localStorage.getItem("auto.refresh.interval") || 0) / 1
-  };
+        // default to 0 if undefined
+        el.value = result.auto_refresh_interval || 0;
 
-  interval.value = options.interval;
-
-  interval.addEventListener("input", e => {
-    const value = e.target.value;
-    options.interval = value;
-    localStorage.setItem("auto.refresh.interval", value);
-  });
+        el.addEventListener("input", (e) => {
+            chrome.storage.sync.set({ auto_refresh_interval: e.target.value }, function () {
+                //console.log('Value is set to ' + e.target.value);
+            });
+        });
+    });
 })();
