@@ -1,25 +1,54 @@
-var flashAndReload = function (noReload) {
-    var bm = chrome.benchmarking,
-        flashAndReloadComplete = function () {
-            console.log("[flashAndReload]");
-            chrome.storage.sync.remove(["overlay_dismissed"]).then(_ => {
-                var error = chrome.runtime.lastError;
-                if (error) {
-                    console.error(error);
-                }
+// chrome.benchmarking only exists in document contexts (not MV3 service workers),
+// so the actual flush happens in an offscreen document. See offscreen.js.
+var creatingOffscreen = null;
 
-                // This appears to crash the service worker.  API appears to be unsupported, maybe broken, at this point
-                bm.clearPredictorCache();
-                bm.clearHostResolverCache();
-                bm.closeConnections();
+async function ensureOffscreenDocument() {
+    var url = chrome.runtime.getURL("offscreen.html");
+    var contexts = await chrome.runtime.getContexts({
+        contextTypes: ["OFFSCREEN_DOCUMENT"],
+        documentUrls: [url],
+    });
+    if (contexts.length) {
+        return;
+    }
+    if (!creatingOffscreen) {
+        creatingOffscreen = chrome.offscreen.createDocument({
+            url: "offscreen.html",
+            reasons: ["DOM_PARSER"],
+            justification: "Call chrome.benchmarking (only exposed to documents) to flush Chrome's DNS cache and sockets.",
+        });
+    }
+    try {
+        await creatingOffscreen;
+    } finally {
+        creatingOffscreen = null;
+    }
+}
 
-            });
-        };
+async function flushDns() {
+    await ensureOffscreenDocument();
+    return chrome.runtime.sendMessage({ target: "offscreen", action: "flush" });
+}
 
-    if (!bm) {
+var flashAndReload = async function (noReload) {
+    var result;
+    try {
+        result = await flushDns();
+    } catch (e) {
+        result = { success: false, error: String(e) };
+    }
+    console.log("[flushDns]", result);
+
+    if (!result || !result.success) {
+        // Most likely Chrome wasn't launched with --enable-net-benchmarking
         chrome.runtime.openOptionsPage();
         return;
     }
+
+    var flashAndReloadComplete = function () {
+        console.log("[flashAndReload]");
+        chrome.storage.sync.remove(["overlay_dismissed"]);
+    };
 
     chrome.tabs.query({ currentWindow: true, active: true }, function (tabArray) {
         console.log(tabArray);

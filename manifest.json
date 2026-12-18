@@ -43,7 +43,8 @@
     "webRequest",
     "cookies",
     "storage",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
   "host_permissions": [
     "https://*/*"
